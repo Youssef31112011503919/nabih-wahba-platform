@@ -1,0 +1,163 @@
+
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>لوحة التحكم | منصة الأستاذ نبيه وهبه</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap');
+*{box-sizing:border-box}
+body{margin:0;font-family:'Cairo',sans-serif;background:#f3f6fb;color:#10284b}
+header{background:#10284b;color:white;padding:22px 6%;display:flex;justify-content:space-between;align-items:center;gap:15px;flex-wrap:wrap}
+header h1{font-size:21px;margin:0}
+header p{margin:5px 0 0;color:#d5deeb;font-size:13px}
+button{font-family:inherit;cursor:pointer;border:0;border-radius:9px;padding:11px 18px;font-weight:bold}
+.logout{background:#fff;color:#10284b}
+main{max-width:1050px;margin:30px auto;padding:0 18px}
+.welcome{background:white;padding:22px;border-radius:15px;margin-bottom:22px;box-shadow:0 5px 20px #10284b0d}
+.welcome h2{margin:0 0 5px;font-size:21px}
+.welcome p{margin:0;color:#77869a}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:17px}
+.card{background:white;padding:22px;border-radius:15px;box-shadow:0 5px 20px #10284b0d}
+.card h3{margin:0 0 10px;font-size:17px}
+.card p{color:#77869a;font-size:13px;line-height:1.8}
+.card button{background:#10284b;color:white;width:100%;margin-top:8px}
+#status{margin-top:20px;color:#68788e;font-size:14px}
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>منصة الأستاذ نبيه وهبه</h1>
+    <p>لوحة إدارة المنصة</p>
+  </div>
+  <button class="logout" id="logoutBtn">تسجيل الخروج</button>
+</header>
+
+<main>
+  <section class="welcome">
+    <h2>مرحبًا بك في لوحة التحكم</h2>
+    <p>من هنا يمكنك إدارة المحتوى التعليمي للمنصة.</p>
+  </section>
+
+
+<section class="grid">
+    <div class="card">
+      <h3>شرح الدروس</h3>
+      <p>إضافة الوحدات والدروس والصور والملفات التعليمية.</p>
+      <button id="lessonsBtn">إدارة الدروس</button>
+    </div>
+
+<div class="card">
+  <h3>الامتحانات الإلكترونية</h3>
+  <p>إنشاء الامتحانات وإضافة الأسئلة ونشرها للطلاب.</p>
+  <button id="examsBtn">إدارة الامتحانات</button>
+</div>
+
+<div class="card">
+  <h3>نتائج الامتحانات</h3>
+  <p>عرض درجات الطلاب ومتابعة نتائجهم وترتيبهم.</p>
+  <button id="resultsBtn">عرض النتائج</button>
+</div>
+
+<div class="card">
+  <h3>متابعة الطلاب</h3>
+  <p>متابعة أداء الطلاب وعدد الامتحانات ومجموع الدرجات والترتيب.</p>
+  <button id="studentsBtn">متابعة الطلاب</button>
+</div>
+
+<div class="card">
+  <h3>المذكرات والملفات التعليمية</h3>
+  <p>رفع المذكرات وملفات PDF وإدارتها للطلاب.</p>
+  <button id="filesBtn">إدارة المذكرات</button>
+</div>
+
+<div class="card">
+  <h3>إدارة الإشعارات 🔔</h3>
+  <p>إرسال إشعارات للطلاب عند إضافة درس أو امتحان أو مذكرة جديدة.</p>
+  <button id="notificationsBtn">إرسال إشعار</button>
+</div>
+</section>
+
+  <div id="status">جارٍ التحقق من صلاحية الدخول...</div>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const SUPABASE_URL = "https://wxtoretbbjgnxsidvfbt.supabase.co";
+const SUPABASE_KEY = "sb_publishable_aa8jddF2QgMaBIsdDMqSmA_bNptcEGg";
+
+const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+const statusBox = document.getElementById('status');
+
+async function checkAdmin(){
+
+  const {data:{session},error:sessionError} = await db.auth.getSession();
+
+  if(sessionError || !session){
+    window.location.replace('admin.html');
+    return false;
+  }
+
+  const {data:isAdmin,error:adminError} =
+    await db.rpc('is_platform_admin');
+
+  if(adminError || isAdmin !== true){
+    await db.auth.signOut();
+    window.location.replace('admin.html');
+    return false;
+  }
+
+  statusBox.textContent = 'تم التحقق من حساب المسؤول بنجاح.';
+  return true;
+}
+
+
+document.getElementById('lessonsBtn').addEventListener('click',async()=>{
+  if(await checkAdmin()){
+    window.location.href = 'manage-lessons.html';
+  }
+});
+
+document.getElementById('examsBtn').addEventListener('click',async()=>{
+  if(await checkAdmin()){
+    window.location.href = 'manage-exams.html';
+  }
+});
+
+document.getElementById('resultsBtn').addEventListener('click',async()=>{
+  if(await checkAdmin()){
+    window.location.href = 'results.html';
+  }
+});
+
+document.getElementById('studentsBtn').addEventListener('click',async()=>{
+  if(await checkAdmin()){
+    window.location.href = 'students.html';
+  }
+});
+
+document.getElementById('filesBtn').addEventListener('click',async()=>{
+  if(await checkAdmin()){
+    window.location.href = 'manage-files.html';
+  }
+});
+
+document.getElementById('notificationsBtn').addEventListener('click',async()=>{
+  if(await checkAdmin()){
+    window.location.href = 'manage-notifications.html';
+  }
+});
+
+document.getElementById('logoutBtn').addEventListener('click',async()=>{
+  await db.auth.signOut();
+  window.location.replace('admin.html');
+});
+
+checkAdmin();
+</script>
+
+</body>
+</html>
