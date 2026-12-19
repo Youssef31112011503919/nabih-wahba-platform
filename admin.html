@@ -1,0 +1,161 @@
+
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>دخول الإدارة | منصة الأستاذ نبيه وهبه</title>
+
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap');
+
+*{box-sizing:border-box}
+
+body{
+  margin:0;
+  font-family:'Cairo',sans-serif;
+  background:#edf2fa;
+  color:#10284b;
+  min-height:100vh;
+  display:grid;
+  place-items:center;
+  padding:20px;
+}
+
+.login{
+  background:white;
+  width:100%;
+  max-width:420px;
+  padding:35px 28px;
+  border-radius:18px;
+  box-shadow:0 10px 35px #10284b18;
+  text-align:center;
+  border-top:5px solid #e9b957;
+}
+
+h1{font-size:23px;margin:0 0 8px}
+p{color:#78869a;font-size:13px}
+
+input{
+  width:100%;
+  padding:13px;
+  margin:9px 0;
+  border:1px solid #dce3ed;
+  border-radius:9px;
+  font:inherit;
+  direction:ltr;
+}
+
+button{
+  width:100%;
+  padding:13px;
+  margin-top:12px;
+  background:#10284b;
+  color:white;
+  border:0;
+  border-radius:9px;
+  font:inherit;
+  font-weight:bold;
+  cursor:pointer;
+}
+
+button:disabled{
+  opacity:.6;
+  cursor:wait;
+}
+
+#message{
+  margin-top:15px;
+  line-height:1.8;
+  font-size:14px;
+}
+</style>
+</head>
+
+<body>
+
+<div class="login">
+  <h1>منصة الأستاذ نبيه وهبه</h1>
+  <p>تسجيل دخول إدارة المنصة</p>
+
+  <form id="loginForm">
+    <input id="email" type="email"
+      placeholder="البريد الإلكتروني" required>
+
+    <input id="password" type="password"
+      placeholder="كلمة المرور" required>
+
+    <button id="loginButton" type="submit">دخول</button>
+  </form>
+
+  <div id="message"></div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+<script>
+const SUPABASE_URL = "https://wxtoretbbjgnxsidvfbt.supabase.co";
+const SUPABASE_KEY = "sb_publishable_aa8jddF2QgMaBIsdDMqSmA_bNptcEGg";
+
+const db = supabase.createClient(
+  SUPABASE_URL,
+  SUPABASE_KEY
+);
+
+document.getElementById('loginForm').addEventListener('submit', async function(e){
+
+  e.preventDefault();
+
+  const message = document.getElementById('message');
+  const button = document.getElementById('loginButton');
+
+  button.disabled = true;
+  message.textContent = 'جارٍ تسجيل الدخول...';
+
+  try {
+
+    const { data, error } = await db.auth.signInWithPassword({
+      email: document.getElementById('email').value.trim(),
+      password: document.getElementById('password').value
+    });
+
+    if(error){
+      message.textContent = 'تعذر تسجيل الدخول: ' + error.message;
+      return;
+    }
+
+    const { data: isAdmin, error: adminError } =
+      await db.rpc('is_platform_admin');
+
+    if(adminError){
+      await db.auth.signOut();
+      message.textContent = 'حدث خطأ أثناء التحقق من صلاحية الحساب.';
+      console.error(adminError);
+      return;
+    }
+
+    if(isAdmin !== true){
+      await db.auth.signOut();
+      message.textContent = 'هذا الحساب غير مصرح له بإدارة المنصة.';
+      return;
+    }
+
+message.textContent = 'تم تسجيل الدخول بنجاح. جارٍ فتح لوحة التحكم...';
+window.location.href = 'dashboard.html';
+
+  } catch(error) {
+
+    message.textContent = 'حدث خطأ في الاتصال. حاول مرة أخرى.';
+    console.error(error);
+
+  } finally {
+
+    button.disabled = false;
+
+  }
+
+});
+</script>
+
+</body>
+</html>
