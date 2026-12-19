@@ -1,0 +1,180 @@
+
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>إدارة الإشعارات | الأستاذ نبيه وهبه</title>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f4f6fa;color:#18243a;font-family:Cairo,sans-serif}
+header{background:#101d35;color:white;padding:25px 7%;border-bottom:4px solid #c49a45}
+main{max-width:850px;margin:35px auto;padding:0 18px}
+.card{background:white;padding:25px;border-radius:15px;margin-bottom:20px;box-shadow:0 5px 20px #17243a0c}
+h1{margin:0;font-size:24px}
+h2{font-size:19px}
+label{display:block;margin:15px 0 6px;font-weight:bold}
+input,textarea,select{width:100%;padding:12px;border:1px solid #ddd;border-radius:8px;font-family:inherit;font-size:15px}
+textarea{height:110px;resize:vertical}
+button{background:#ad853c;color:white;border:0;padding:12px 22px;border-radius:8px;font-family:inherit;cursor:pointer;margin-top:15px}
+.delete{background:#a83d3d;margin-top:0}
+.notification{background:#f8f8f8;padding:15px;border-radius:10px;margin:12px 0;display:flex;justify-content:space-between;align-items:center;gap:10px}
+.notification h3{margin:0 0 5px}
+.message{color:#687386;padding:12px;text-align:center}
+</style>
+</head>
+<body>
+
+<header>
+<h1>إدارة الإشعارات 🔔</h1>
+<p>منصة الأستاذ نبيه وهبه</p>
+</header>
+
+<main>
+<div class="card">
+<h2>إرسال إشعار جديد</h2>
+
+<form id="notificationForm">
+<label>عنوان الإشعار</label>
+<input id="title" required placeholder="مثال: تم نشر امتحان جديد">
+
+<label>محتوى الإشعار</label>
+<textarea id="message" placeholder="اكتب تفاصيل الإشعار..." required></textarea>
+
+<label>نوع الإشعار</label>
+<select id="type">
+<option value="lesson">درس جديد</option>
+<option value="exam">امتحان جديد</option>
+<option value="file">مذكرة جديدة</option>
+<option value="general">إشعار عام</option>
+</select>
+
+<label>رابط الصفحة (اختياري)</label>
+<input id="targetUrl" placeholder="مثال: exams.html">
+
+<button type="submit" id="sendBtn">إرسال الإشعار</button>
+</form>
+
+<div id="status" class="message"></div>
+</div>
+
+<div class="card">
+<h2>الإشعارات المرسلة</h2>
+<div id="notificationsList" class="message">جارٍ التحميل...</div>
+</div>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const SUPABASE_URL="https://wxtoretbbjgnxsidvfbt.supabase.co";
+const SUPABASE_KEY = "sb_publishable_aa8jddF2QgMaBIsdDMqSmA_bNptcEGg";
+const db=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+
+async function checkAdmin(){
+const {data:{session}}=await db.auth.getSession();
+
+if(!session){
+window.location.href="admin.html";
+return false;
+}
+
+const {data,error}=await db.rpc("is_platform_admin");
+
+if(error || !data){
+alert("غير مسموح بالدخول");
+window.location.href="admin.html";
+return false;
+}
+
+return true;
+}
+
+async function loadNotifications(){
+const list=document.getElementById("notificationsList");
+
+const {data,error}=await db.from("platform_notifications")
+.select("*")
+.order("created_at",{ascending:false});
+
+if(error){
+list.textContent="خطأ: "+error.message;
+return;
+}
+
+list.innerHTML="";
+
+if(!data.length){
+list.textContent="لا توجد إشعارات حتى الآن.";
+return;
+}
+
+data.forEach(item=>{
+const box=document.createElement("div");
+box.className="notification";
+
+const info=document.createElement("div");
+const heading=document.createElement("h3");
+heading.textContent=item.title;
+const description=document.createElement("p");
+description.textContent=item.message||"";
+info.append(heading,description);
+
+const del=document.createElement("button");
+del.className="delete";
+del.textContent="حذف";
+del.onclick=()=>deleteNotification(item.id);
+
+box.append(info,del);
+list.appendChild(box);
+});
+}
+
+async function deleteNotification(id){
+if(!confirm("هل تريد حذف هذا الإشعار؟"))return;
+
+const {error}=await db.from("platform_notifications")
+.delete().eq("id",id);
+
+if(error){
+alert("حدث خطأ أثناء الحذف: "+error.message);
+return;
+}
+
+loadNotifications();
+}
+
+document.getElementById("notificationForm").addEventListener("submit",async(e)=>{
+e.preventDefault();
+
+const status=document.getElementById("status");
+const btn=document.getElementById("sendBtn");
+
+btn.disabled=true;
+status.textContent="جارٍ إرسال الإشعار...";
+
+const {error}=await db.from("platform_notifications").insert({
+title:document.getElementById("title").value.trim(),
+message:document.getElementById("message").value.trim(),
+type:document.getElementById("type").value,
+target_url:document.getElementById("targetUrl").value.trim()||null
+});
+
+btn.disabled=false;
+
+if(error){
+status.textContent="حدث خطأ: "+error.message;
+return;
+}
+
+status.textContent="تم إرسال الإشعار بنجاح.";
+e.target.reset();
+loadNotifications();
+});
+
+(async()=>{
+if(await checkAdmin())await loadNotifications();
+})();
+</script>
+</body>
+</html>

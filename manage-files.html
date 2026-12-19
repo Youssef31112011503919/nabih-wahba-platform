@@ -1,0 +1,292 @@
+
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>إدارة المذكرات | الأستاذ نبيه وهبه</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f4f6fa;font-family:Cairo,sans-serif;color:#17233d}
+header{background:#101d38;color:white;padding:20px 6%;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px}
+header h2{margin:0;font-size:21px}
+header a{color:#e7bd68;text-decoration:none}
+main{max-width:950px;margin:35px auto;padding:0 16px}
+.panel{background:white;padding:24px;border-radius:14px;margin-bottom:22px;box-shadow:0 3px 15px #15213b0b}
+h1{font-size:25px;margin-bottom:6px}
+h3{margin-top:0}
+input,textarea,select{width:100%;padding:12px;border:1px solid #ddd;border-radius:8px;font-family:inherit;margin:7px 0 16px;background:white}
+textarea{min-height:85px;resize:vertical}
+label{font-weight:bold;font-size:14px}
+button{background:#b58b3b;color:white;border:0;border-radius:8px;padding:11px 20px;font-family:inherit;cursor:pointer;font-weight:bold}
+button:hover{background:#94702e}
+.delete{background:#b83d3d}
+.delete:hover{background:#922e2e}
+.file{border:1px solid #edf0f5;padding:16px;border-radius:10px;margin-top:12px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.file p{margin:4px 0;color:#718096;font-size:13px}
+.file a{color:#94702e;text-decoration:none;font-weight:bold}
+#message{margin:12px 0;color:#526078}
+</style>
+</head>
+<body>
+
+<header>
+<h2>الأستاذ نبيه وهبه</h2>
+<a href="dashboard.html">العودة إلى لوحة التحكم ←</a>
+</header>
+
+<main>
+<h1>إدارة المذكرات والملفات</h1>
+<p style="color:#718096">إضافة المذكرات التعليمية وملفات PDF للطلاب.</p>
+
+<section class="panel">
+<h3>إضافة مذكرة جديدة</h3>
+
+<form id="fileForm">
+<label>اسم المذكرة</label>
+<input id="title" type="text" placeholder="مثال: مذكرة النحو" required>
+
+<label>وصف المذكرة</label>
+<textarea id="description" placeholder="اكتب وصفًا مختصرًا للمذكرة"></textarea>
+
+<label>الصف الدراسي</label>
+<select id="grade">
+<option value="الأول الثانوي">الأول الثانوي</option>
+</select>
+
+<label>اسم الوحدة</label>
+<input id="unit" type="text" placeholder="مثال: الوحدة الأولى">
+
+<label>ملف PDF</label>
+<input id="pdf" type="file" accept=".pdf,application/pdf" required>
+
+<button type="submit" id="saveBtn">رفع وإضافة المذكرة</button>
+<div id="message"></div>
+</form>
+</section>
+
+<section class="panel">
+<h3>المذكرات المضافة</h3>
+<div id="filesList">جارٍ تحميل المذكرات...</div>
+</section>
+
+</main>
+
+<script>
+const SUPABASE_URL = "https://wxtoretbbjgnxsidvfbt.supabase.co";
+const SUPABASE_KEY = "sb_publishable_aa8jddF2QgMaBIsdDMqSmA_bNptcEGg";
+
+const db = supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+
+async function checkAdmin(){
+  const {data:{session},error:sessionError} = await db.auth.getSession();
+
+  if(sessionError || !session){
+    window.location.replace("admin.html");
+    return false;
+  }
+
+  const {data,error} = await db.rpc("is_platform_admin");
+
+  if(error || data !== true){
+    await db.auth.signOut();
+    window.location.replace("admin.html");
+    return false;
+  }
+
+  return true;
+}
+
+async function loadFiles(){
+  const list=document.getElementById("filesList");
+  list.textContent="جارٍ تحميل المذكرات...";
+
+  const {data,error}=await db
+    .from("study_files")
+    .select("*")
+    .order("created_at",{ascending:false});
+
+  if(error){
+    list.textContent="حدث خطأ: "+error.message;
+    return;
+  }
+
+  if(!data || data.length===0){
+    list.textContent="لا توجد مذكرات مضافة حتى الآن.";
+    return;
+  }
+
+  list.innerHTML="";
+
+  data.forEach(file=>{
+    const box=document.createElement("div");
+    box.className="file";
+
+    const info=document.createElement("div");
+    const title=document.createElement("strong");
+    title.textContent=file.title;
+
+    const details=document.createElement("p");
+    details.textContent=
+      (file.grade || "")+" - "+(file.unit_name || "بدون وحدة");
+
+    const description=document.createElement("p");
+    description.textContent=file.description || "";
+
+    info.append(title,details,description);
+
+    const actions=document.createElement("div");
+
+    const link=document.createElement("a");
+    link.href=file.file_url;
+    link.target="_blank";
+    link.rel="noopener";
+    link.textContent="فتح المذكرة";
+
+    const del=document.createElement("button");
+    del.className="delete";
+    del.textContent="حذف";
+    del.onclick=()=>deleteFile(file);
+
+    actions.append(link,document.createTextNode("  "),del);
+    box.append(info,actions);
+    list.appendChild(box);
+  });
+}
+
+document.getElementById("fileForm").addEventListener("submit",async e=>{
+  e.preventDefault();
+
+  const message=document.getElementById("message");
+  const saveBtn=document.getElementById("saveBtn");
+  const file=document.getElementById("pdf").files[0];
+
+  if(!file){
+    message.textContent="اختر ملف PDF أولًا.";
+    return;
+  }
+
+  if(file.type!=="application/pdf" && !file.name.toLowerCase().endsWith(".pdf")){
+    message.textContent="من فضلك اختر ملف PDF فقط.";
+    return;
+  }
+
+  if(file.size>20*1024*1024){
+    message.textContent="حجم الملف أكبر من 20 ميجابايت.";
+    return;
+  }
+
+  saveBtn.disabled=true;
+  message.textContent="جارٍ رفع الملف...";
+
+  const safeName=file.name.replace(/[^a-zA-Z0-9._-]/g,"_");
+  const filePath=Date.now()+"_"+safeName;
+
+  const {data:uploadData,error:uploadError}=await db.storage
+    .from("study-files")
+    .upload(filePath,file,{
+      contentType:"application/pdf",
+      upsert:false
+    });
+
+  if(uploadError){
+    message.textContent="فشل رفع الملف: "+uploadError.message;
+    saveBtn.disabled=false;
+    return;
+  }
+
+  const {data:urlData}=db.storage
+    .from("study-files")
+    .getPublicUrl(uploadData.path);
+
+ const fileTitle = document.getElementById("title").value.trim();
+
+const {error:insertError}=await db
+  .from("study_files")
+  .insert({
+    title:fileTitle,
+    description:document.getElementById("description").value.trim(),
+    grade:document.getElementById("grade").value,
+    unit_name:document.getElementById("unit").value.trim(),
+    file_url:urlData.publicUrl
+  });
+
+if(insertError) throw insertError;
+
+// إرسال إشعار تلقائي عند إضافة مذكرة
+const {error:notificationError}=await db
+  .from("platform_notifications")
+  .insert([{
+    title:"مذكرة جديدة: "+fileTitle,
+    message:"تمت إضافة مذكرة تعليمية جديدة للطلاب.",
+    type:"file",
+    target_url:"files.html"
+  }]);
+
+if(notificationError){
+  console.error("خطأ الإشعار:",notificationError);
+  alert("تم حفظ المذكرة لكن تعذر إرسال الإشعار: "+notificationError.message);
+}
+
+  if(insertError){
+    await db.storage.from("study-files").remove([uploadData.path]);
+    message.textContent="تم رفع الملف لكن تعذرت إضافته: "+insertError.message;
+    saveBtn.disabled=false;
+    return;
+  }
+
+  message.textContent="تمت إضافة المذكرة بنجاح.";
+  document.getElementById("fileForm").reset();
+  saveBtn.disabled=false;
+  await loadFiles();
+});
+
+async function deleteFile(file){
+  if(!confirm("هل تريد حذف هذه المذكرة؟"))return;
+
+  const message=document.getElementById("message");
+
+  const marker="/study-files/";
+  const index=file.file_url.indexOf(marker);
+
+  if(index===-1){
+    message.textContent="تعذر تحديد مسار الملف.";
+    return;
+  }
+
+  const path=decodeURIComponent(file.file_url.substring(index+marker.length));
+
+  const {error:deleteError}=await db.storage
+    .from("study-files")
+    .remove([path]);
+
+  if(deleteError){
+    message.textContent="تعذر حذف ملف PDF: "+deleteError.message;
+    return;
+  }
+
+  const {error}=await db
+    .from("study_files")
+    .delete()
+    .eq("id",file.id);
+
+  if(error){
+    message.textContent="تعذر حذف سجل المذكرة: "+error.message;
+    return;
+  }
+
+  message.textContent="تم حذف المذكرة.";
+  await loadFiles();
+}
+
+(async()=>{
+  if(await checkAdmin()){
+    await loadFiles();
+  }
+})();
+</script>
+
+</body>
+</html>

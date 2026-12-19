@@ -1,0 +1,308 @@
+
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>إدارة الامتحانات | الأستاذ نبيه وهبه</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f3f5f9;font-family:Cairo,sans-serif;color:#17233d}
+header{background:#101d38;color:white;padding:22px 5%;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+header h2{margin:0;color:#e2bc70}
+.container{max-width:1000px;margin:30px auto;padding:0 15px}
+.card{background:white;padding:25px;border-radius:16px;box-shadow:0 5px 20px #0000000b;margin-bottom:22px}
+h3{margin-top:0;color:#152342}
+input,textarea,select{width:100%;padding:12px;border:1px solid #dce1ea;border-radius:9px;font-family:inherit;margin:7px 0 15px;font-size:15px}
+button{border:0;padding:11px 20px;border-radius:9px;font-family:inherit;font-weight:700;cursor:pointer}
+.primary{background:#c9a45c;color:#152342}
+.dark{background:#172744;color:white}
+.red{background:#fce7e7;color:#b42318}
+.green{background:#e2f5e9;color:#14733b}
+.question{border:1px solid #e3e7ef;padding:18px;border-radius:12px;margin:15px 0;background:#fafbfe}
+.question h4{margin:0 0 10px}
+.option{display:flex;gap:10px;align-items:center}
+.option input{width:auto;margin:5px}
+.exam-item{padding:15px;border-bottom:1px solid #eee;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.small{color:#778195;font-size:13px}
+#message{margin:12px 0;font-weight:bold}
+</style>
+</head>
+<body>
+
+<header>
+  <h2>الأستاذ نبيه وهبه</h2>
+  <button class="dark" onclick="logout()">تسجيل الخروج</button>
+</header>
+
+<div class="container">
+
+<div class="card">
+  <h3>إنشاء امتحان جديد</h3>
+
+  <label>اسم الامتحان</label>
+  <input id="examTitle" placeholder="مثال: امتحان شامل في اللغة العربية">
+
+  <label>وصف الامتحان</label>
+  <textarea id="examDescription" rows="2" placeholder="اكتب وصفًا مختصرًا للامتحان"></textarea>
+
+  <div id="questions"></div>
+
+  <button class="dark" onclick="addQuestion()">+ إضافة سؤال</button>
+  <button class="primary" onclick="saveExam()">حفظ الامتحان</button>
+
+  <p id="message"></p>
+</div>
+
+<div class="card">
+  <h3>الامتحانات الموجودة</h3>
+  <div id="examList">جارٍ تحميل الامتحانات...</div>
+</div>
+
+</div>
+
+<script>
+const SUPABASE_URL = "https://wxtoretbbjgnxsidvfbt.supabase.co";
+const SUPABASE_KEY = "sb_publishable_aa8jddF2QgMaBIsdDMqSmA_bNptcEGg";
+
+const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+let questionCount = 0;
+
+async function checkAdmin(){
+  const {data:{session},error} = await db.auth.getSession();
+
+  if(error || !session){
+    location.href="admin.html";
+    return false;
+  }
+
+  const {data,isError} = await db.rpc('is_platform_admin');
+
+  if(isError || !data){
+    location.href="admin.html";
+    return false;
+  }
+
+  return true;
+}
+
+async function logout(){
+  await db.auth.signOut();
+  location.href="admin.html";
+}
+
+function addQuestion(){
+  questionCount++;
+
+  const div=document.createElement('div');
+  div.className='question';
+  div.dataset.number=questionCount;
+
+  div.innerHTML=`
+    <h4>السؤال ${questionCount}</h4>
+    <input class="questionText" placeholder="اكتب نص السؤال">
+
+    <p class="small">اكتب الاختيارات وحدد الإجابة الصحيحة:</p>
+
+    ${[0,1,2,3].map((n)=>`
+      <div class="option">
+        <input type="radio" name="correct${questionCount}" value="${n}">
+        <input class="choice" placeholder="الاختيار ${n+1}">
+      </div>
+    `).join('')}
+
+    <button class="red" onclick="this.closest('.question').remove()">حذف السؤال</button>
+  `;
+
+  document.getElementById('questions').appendChild(div);
+}
+
+async function saveExam(){
+  const message=document.getElementById('message');
+  const title=document.getElementById('examTitle').value.trim();
+  const description=document.getElementById('examDescription').value.trim();
+  const boxes=[...document.querySelectorAll('.question')];
+
+  message.textContent='';
+
+  if(!title){
+    message.textContent='اكتب اسم الامتحان أولًا.';
+    return;
+  }
+
+  if(!boxes.length){
+    message.textContent='أضف سؤالًا واحدًا على الأقل.';
+    return;
+  }
+
+  const questions=[];
+
+  for(const box of boxes){
+    const question=box.querySelector('.questionText').value.trim();
+    const choices=[...box.querySelectorAll('.choice')].map(x=>x.value.trim());
+    const correct=box.querySelector('input[type="radio"]:checked');
+
+    if(!question || choices.some(x=>!x) || !correct){
+      message.textContent='أكمل كل الأسئلة والاختيارات وحدد الإجابة الصحيحة.';
+      return;
+    }
+
+    questions.push({
+      question_text:question,
+      options:choices,
+      correct_answer:Number(correct.value),
+      question_order:questions.length+1
+    });
+  }
+
+  const button=document.querySelector('button.primary');
+  button.disabled=true;
+  message.textContent='جارٍ حفظ الامتحان...';
+
+  try{
+    const {data:exam,error:examError}=await db
+      .from('exams')
+      .insert({title,description,is_published:false})
+      .select()
+      .single();
+
+    if(examError) throw examError;
+
+    const questionRows=questions.map(q=>({
+      exam_id:exam.id,
+      question_text:q.question_text,
+      options:q.options,
+      question_order:q.question_order
+    }));
+
+    const {data:savedQuestions,error:questionsError}=await db
+      .from('exam_questions')
+      .insert(questionRows)
+      .select('id');
+
+    if(questionsError) throw questionsError;
+
+    const answerRows=savedQuestions.map((q,i)=>({
+      question_id:q.id,
+      correct_answer:questions[i].correct_answer
+    }));
+
+    const {error:keyError}=await db
+      .from('exam_answer_keys')
+      .insert(answerRows);
+
+    if(keyError) throw keyError;
+
+    message.textContent='تم حفظ الامتحان والأسئلة بنجاح. الامتحان غير منشور حاليًا.';
+    message.style.color='green';
+
+    document.getElementById('examTitle').value='';
+    document.getElementById('examDescription').value='';
+    document.getElementById('questions').innerHTML='';
+    questionCount=0;
+
+    await loadExams();
+
+  }catch(error){
+    message.textContent='حدث خطأ: '+error.message;
+    message.style.color='red';
+  }finally{
+    button.disabled=false;
+  }
+}
+
+async function loadExams(){
+  const list=document.getElementById('examList');
+
+  const {data,error}=await db
+    .from('exams')
+    .select('id,title,description,is_published,created_at')
+    .order('created_at',{ascending:false});
+
+  if(error){
+    list.textContent='تعذر تحميل الامتحانات: '+error.message;
+    return;
+  }
+
+  if(!data.length){
+    list.textContent='لا توجد امتحانات حتى الآن.';
+    return;
+  }
+
+  list.innerHTML='';
+
+  data.forEach(exam=>{
+    const item=document.createElement('div');
+    item.className='exam-item';
+
+    const details=document.createElement('div');
+    const name=document.createElement('strong');
+    name.textContent=exam.title;
+
+    const status=document.createElement('div');
+    status.className='small';
+    status.textContent=exam.is_published?'منشور للطلاب':'غير منشور';
+
+    details.append(name,status);
+    item.appendChild(details);
+
+    const publish=document.createElement('button');
+    publish.className=exam.is_published?'red':'green';
+    publish.textContent=exam.is_published?'إلغاء النشر':'نشر الامتحان';
+    publish.onclick=()=>togglePublish(exam.id,!exam.is_published);
+
+    item.appendChild(publish);
+    list.appendChild(item);
+  });
+}
+
+async function togglePublish(id,status){
+
+  const {data:exam,error:fetchError}=await db
+    .from('exams')
+    .select('title')
+    .eq('id',id)
+    .single();
+
+  if(fetchError){
+    alert('حدث خطأ: '+fetchError.message);
+    return;
+  }
+
+  const {error}=await db.from('exams')
+    .update({is_published:status})
+    .eq('id',id);
+
+  if(error){
+    alert('حدث خطأ: '+error.message);
+    return;
+  }
+
+  if(status){
+
+    const {error:notificationError}=await db
+      .from('platform_notifications')
+      .insert([{
+        title:'امتحان جديد: '+exam.title,
+        message:'تم نشر امتحان جديد. يمكنك الدخول لحله الآن.',
+        type:'exam',
+        target_url:'exams.html'
+      }]);
+
+    if(notificationError){
+      alert('تم نشر الامتحان لكن تعذر إرسال الإشعار: '+notificationError.message);
+    }else{
+      alert('تم نشر الامتحان وإرسال الإشعار بنجاح.');
+    }
+  }
+
+  await loadExams();
+}
+</script>
+
+</body>
+</html>
+
