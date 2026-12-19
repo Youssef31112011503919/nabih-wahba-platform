@@ -1,0 +1,168 @@
+
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ملف الطالب | الأستاذ نبيه وهبه</title>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f4f6fa;font-family:Cairo,sans-serif;color:#18243a}
+header{background:#101d35;color:white;padding:25px 7%;border-bottom:4px solid #c49a45}
+main{max-width:1000px;margin:35px auto;padding:0 18px}
+.card{background:white;padding:25px;border-radius:16px;margin-bottom:20px;box-shadow:0 5px 20px #17243a0c}
+h1{font-size:24px;margin:0}
+h2{font-size:19px;margin-top:0}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:15px}
+.stat{background:#f7f4ed;padding:18px;border-radius:12px}
+.stat small{color:#697386}
+.stat strong{display:block;font-size:25px;color:#a47b2e;margin-top:5px}
+.table-wrap{overflow-x:auto}
+table{width:100%;min-width:550px;border-collapse:collapse}
+th,td{padding:13px;text-align:center;border-bottom:1px solid #eee}
+th{background:#f4f6fa}
+.message{text-align:center;padding:15px;color:#687386}
+button{background:#ad853c;color:white;border:0;padding:10px 20px;border-radius:8px;font-family:inherit;cursor:pointer}
+</style>
+</head>
+<body>
+
+<header>
+<h1>الملف التفصيلي للطالب</h1>
+<p>الأستاذ نبيه وهبه</p>
+</header>
+
+<main>
+<div class="card">
+<h2 id="studentName">بيانات الطالب</h2>
+<div class="stats">
+<div class="stat"><small>عدد الامتحانات</small><strong id="examCount">0</strong></div>
+<div class="stat"><small>مجموع الدرجات</small><strong id="totalScore">0</strong></div>
+<div class="stat"><small>النسبة الإجمالية</small><strong id="percentage">0%</strong></div>
+</div>
+</div>
+
+<div class="card">
+<h2>سجل الامتحانات</h2>
+<div id="message" class="message">جارٍ تحميل البيانات...</div>
+<div class="table-wrap">
+<table>
+<thead>
+<tr>
+<th>الامتحان</th>
+<th>الدرجة</th>
+<th>النسبة</th>
+<th>التاريخ</th>
+</tr>
+</thead>
+<tbody id="resultsTable"></tbody>
+</table>
+</div>
+</div>
+
+<button onclick="history.back()">رجوع</button>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const SUPABASE_URL = "https://wxtoretbbjgnxsidvfbt.supabase.co";
+const SUPABASE_KEY = "sb_publishable_aa8jddF2QgMaBIsdDMqSmA_bNptcEGg";
+const db = window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+
+async function checkAdmin(){
+const {data:{session},error:sessionError}=await db.auth.getSession();
+
+if(sessionError){
+alert("خطأ في قراءة تسجيل الدخول: "+sessionError.message);
+return false;
+}
+
+if(!session){
+alert("لا توجد جلسة دخول. سجل الدخول مرة أخرى.");
+window.location.href="admin.html";
+return false;
+}
+
+const {data,error}=await db.rpc("is_platform_admin");
+
+if(error){
+alert("خطأ في التحقق من صلاحية المسؤول: "+error.message);
+return false;
+}
+
+if(!data){
+alert("الحساب ليس لديه صلاحية مسؤول.");
+return false;
+}
+
+return true;
+}
+async function loadDetails(){
+const params=new URLSearchParams(window.location.search);
+const name=params.get("name");
+
+if(!name){
+document.getElementById("message").textContent="لم يتم تحديد اسم الطالب.";
+return;
+}
+
+document.getElementById("studentName").textContent="الطالب: "+name;
+
+const {data,error}=await db.from("exam_results")
+.select("score,total_questions,created_at,exams(title)")
+.eq("student_name",name)
+.order("created_at",{ascending:false});
+
+const message=document.getElementById("message");
+if(error){
+message.textContent="حدث خطأ: "+error.message;
+return;
+}
+
+const results=data||[];
+const score=results.reduce((sum,r)=>sum+(Number(r.score)||0),0);
+const total=results.reduce((sum,r)=>sum+(Number(r.total_questions)||0),0);
+
+document.getElementById("examCount").textContent=results.length;
+document.getElementById("totalScore").textContent=score+" / "+total;
+document.getElementById("percentage").textContent=
+total?Math.round(score/total*100)+"%":"0%";
+
+const tbody=document.getElementById("resultsTable");
+tbody.innerHTML="";
+
+if(!results.length){
+message.textContent="لا توجد امتحانات مسجلة لهذا الطالب.";
+return;
+}
+
+message.textContent="";
+
+results.forEach(r=>{
+const date=r.created_at?new Date(r.created_at).toLocaleDateString("ar-EG"):"-";
+const percent=r.total_questions?Math.round(r.score/r.total_questions*100):0;
+const examName=r.exams?.title||"امتحان";
+tbody.innerHTML+=`
+<tr>
+<td>${escapeHTML(examName)}</td>
+<td>${r.score} / ${r.total_questions}</td>
+<td>${percent}%</td>
+<td>${date}</td>
+</tr>`;
+});
+}
+
+function escapeHTML(value){
+return String(value).replace(/[&<>"']/g,c=>({
+"&":"&amp;","<":"&lt;",">":"&gt;",
+'"':"&quot;","'":"&#39;"
+}[c]));
+}
+
+(async()=>{
+if(await checkAdmin()) await loadDetails();
+})();
+</script>
+</body>
+</html>

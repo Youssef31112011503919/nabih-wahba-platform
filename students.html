@@ -1,0 +1,153 @@
+
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>متابعة الطلاب | الأستاذ نبيه وهبه</title>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f4f6fa;font-family:Cairo,sans-serif;color:#18243a}
+header{background:#101d35;color:#fff;padding:25px 7%;border-bottom:4px solid #c49a45}
+header h1{margin:0;font-size:25px}
+header p{color:#d6dce7;margin:5px 0 0}
+main{max-width:1100px;margin:35px auto;padding:0 18px}
+.card{background:#fff;padding:25px;border-radius:16px;box-shadow:0 5px 20px #17243a0c;margin-bottom:20px}
+h2{font-size:19px;margin-top:0}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:15px}
+.stat{background:#f7f4ed;padding:18px;border-radius:12px}
+.stat small{color:#697386}
+.stat strong{display:block;font-size:27px;color:#a47b2e;margin-top:5px}
+table{width:100%;border-collapse:collapse;min-width:600px}
+th,td{padding:13px;text-align:center;border-bottom:1px solid #eee}
+th{background:#f4f6fa}
+.table-wrap{overflow-x:auto}
+.message{padding:15px;text-align:center;color:#687386}
+button{background:#ad853c;color:white;border:0;padding:11px 20px;border-radius:8px;font-family:inherit;cursor:pointer}
+</style>
+</head>
+<body>
+<header>
+<h1>متابعة الطلاب</h1>
+<p>الأستاذ نبيه وهبه | لوحة متابعة الأداء الدراسي</p>
+</header>
+
+<main>
+<div class="card">
+<h2>ملخص أداء الطلاب</h2>
+<div class="stats">
+<div class="stat"><small>عدد الطلاب</small><strong id="studentsCount">0</strong></div>
+<div class="stat"><small>عدد الامتحانات المحلولة</small><strong id="attemptsCount">0</strong></div>
+<div class="stat"><small>متوسط الدرجات</small><strong id="averageScore">0%</strong></div>
+</div>
+</div>
+
+<div class="card">
+<h2>سجل الطلاب والنتائج</h2>
+<div id="message" class="message">جارٍ تحميل البيانات...</div>
+<div class="table-wrap">
+<table>
+<thead>
+<tr>
+<th>الترتيب</th>
+<th>اسم الطالب</th>
+<th>عدد الامتحانات</th>
+<th>مجموع الدرجات</th>
+<th>النسبة الإجمالية</th>
+</tr>
+</thead>
+<tbody id="studentsTable"></tbody>
+</table>
+</div>
+</div>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const SUPABASE_URL = "https://wxtoretbbjgnxsidvfbt.supabase.co";
+const SUPABASE_KEY = "sb_publishable_aa8jddF2QgMaBIsdDMqSmA_bNptcEGg";
+
+const db = window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+
+async function checkAdmin(){
+const {data:{session}}=await db.auth.getSession();
+if(!session){
+window.location.href="admin.html";
+return false;
+}
+const {data,error}=await db.rpc("is_platform_admin");
+if(error || !data){
+alert("غير مسموح بالدخول");
+window.location.href="admin.html";
+return false;
+}
+return true;
+}
+
+async function loadStudents(){
+const message=document.getElementById("message");
+const {data,error}=await db.from("exam_results")
+.select("student_name,score,total_questions");
+
+if(error){
+message.textContent="حدث خطأ: "+error.message;
+return;
+}
+
+const students={};
+(data||[]).forEach(r=>{
+const name=(r.student_name||"غير معروف").trim();
+if(!students[name]) students[name]={count:0,score:0,total:0};
+students[name].count++;
+students[name].score+=Number(r.score)||0;
+students[name].total+=Number(r.total_questions)||0;
+});
+
+const list=Object.entries(students).map(([name,s])=>({
+name,...s,
+percent:s.total?Math.round(s.score/s.total*100):0
+})).sort((a,b)=>b.percent-a.percent);
+
+document.getElementById("studentsCount").textContent=list.length;
+document.getElementById("attemptsCount").textContent=(data||[]).length;
+
+const totalScore=list.reduce((sum,s)=>sum+s.score,0);
+const totalQuestions=list.reduce((sum,s)=>sum+s.total,0);
+document.getElementById("averageScore").textContent=
+totalQuestions?Math.round(totalScore/totalQuestions*100)+"%":"0%";
+
+const tbody=document.getElementById("studentsTable");
+tbody.innerHTML="";
+
+if(!list.length){
+message.textContent="لا توجد نتائج مسجلة حتى الآن.";
+return;
+}
+
+message.textContent="";
+list.forEach((s,i)=>{
+tbody.innerHTML+=`
+<tr>
+<td>${i+1}</td>
+<td><a href="student-details.html?name=${encodeURIComponent(s.name)}">${escapeHTML(s.name)}</a></td>
+<td>${s.count}</td>
+<td>${s.score} / ${s.total}</td>
+<td>${s.percent}%</td>
+</tr>`;
+});
+}
+
+function escapeHTML(value){
+return value.replace(/[&<>"']/g,c=>({
+"&":"&amp;","<":"&lt;",">":"&gt;",
+'"':"&quot;","'":"&#39;"
+}[c]));
+}
+
+(async()=>{
+if(await checkAdmin()) await loadStudents();
+})();
+</script>
+</body>
+</html>
