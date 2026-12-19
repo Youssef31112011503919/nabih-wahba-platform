@@ -1,0 +1,513 @@
+
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>إدارة الدروس | منصة الأستاذ نبيه وهبه</title>
+
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap');
+
+*{box-sizing:border-box}
+
+body{
+ margin:0;
+ font-family:'Cairo',sans-serif;
+ background:#f2f5fa;
+ color:#10284b;
+}
+
+header{
+ background:#10284b;
+ color:white;
+ padding:20px 5%;
+ display:flex;
+ justify-content:space-between;
+ align-items:center;
+ gap:12px;
+ flex-wrap:wrap;
+}
+
+header h1{font-size:21px;margin:0}
+header p{margin:4px 0 0;color:#cbd5e4;font-size:12px}
+
+button{
+ font-family:inherit;
+ border:0;
+ border-radius:9px;
+ padding:11px 17px;
+ cursor:pointer;
+ font-weight:bold;
+}
+
+.back{background:white;color:#10284b}
+
+main{
+ max-width:1100px;
+ margin:30px auto;
+ padding:0 16px;
+}
+
+.panel{
+ background:white;
+ padding:25px;
+ border-radius:16px;
+ box-shadow:0 5px 22px #10284b0b;
+ margin-bottom:22px;
+}
+
+.panel h2{margin:0 0 20px;font-size:20px}
+
+.form-grid{
+ display:grid;
+ grid-template-columns:1fr 1fr;
+ gap:15px;
+}
+
+.field{margin-bottom:14px}
+
+label{
+ display:block;
+ font-size:13px;
+ font-weight:bold;
+ margin-bottom:7px;
+}
+
+input,textarea{
+ width:100%;
+ padding:12px;
+ border:1px solid #dce3ed;
+ border-radius:9px;
+ font-family:inherit;
+ font-size:14px;
+ background:#fff;
+}
+
+textarea{min-height:100px;resize:vertical}
+
+input[type=file]{
+ background:#f8faff;
+}
+
+.full{grid-column:1/-1}
+
+.save{
+ background:#10284b;
+ color:white;
+ width:100%;
+ margin-top:10px;
+ padding:14px;
+}
+
+.cancel{
+ background:#e9edf4;
+ color:#10284b;
+ width:100%;
+ margin-top:10px;
+ display:none;
+}
+
+.lesson{
+ border:1px solid #e5eaf1;
+ padding:17px;
+ border-radius:12px;
+ margin-top:13px;
+}
+
+.lesson h3{margin:0 0 5px}
+.lesson p{color:#718096;font-size:13px;line-height:1.8}
+
+.lesson button{margin:5px 3px 0 0}
+.edit{background:#e8f0ff;color:#164b91}
+.delete{background:#fff0f0;color:#b42318}
+
+.files{font-size:12px;color:#718096;margin-top:8px}
+
+#message{
+ margin-top:15px;
+ font-size:14px;
+ line-height:1.8;
+}
+
+#count{color:#77869a;font-size:13px}
+
+@media(max-width:650px){
+ .form-grid{grid-template-columns:1fr}
+ .full{grid-column:auto}
+ .panel{padding:18px}
+}
+</style>
+</head>
+
+<body>
+
+<header>
+ <div>
+  <h1>منصة الأستاذ نبيه وهبه</h1>
+  <p>إدارة المحتوى التعليمي</p>
+ </div>
+ <button class="back" onclick="location.href='dashboard.html'">
+  لوحة التحكم
+ </button>
+</header>
+
+<main>
+
+<section class="panel">
+ <h2 id="formTitle">إضافة درس جديد</h2>
+
+ <form id="lessonForm">
+
+  <div class="form-grid">
+
+   <div class="field">
+    <label>اسم الوحدة الدراسية</label>
+    <input id="unitName" required placeholder="مثال: الوحدة الأولى">
+   </div>
+
+   <div class="field">
+    <label>اسم الدرس</label>
+    <input id="lessonName" required placeholder="اكتب اسم الدرس">
+   </div>
+
+   <div class="field full">
+    <label>وصف الدرس</label>
+    <textarea id="description" placeholder="اكتب وصفًا مختصرًا للدرس"></textarea>
+   </div>
+
+   <div class="field full">
+    <label>صور شرح الدرس</label>
+    <input id="images" type="file" accept="image/*" multiple>
+   </div>
+
+   <div class="field full">
+    <label>ملفات PDF</label>
+    <input id="pdfFiles" type="file" accept="application/pdf,.pdf" multiple>
+   </div>
+
+  </div>
+
+  <button class="save" id="saveButton" type="submit">
+   حفظ الدرس
+  </button>
+
+  <button class="cancel" id="cancelButton" type="button">
+   إلغاء التعديل
+  </button>
+
+  <div id="message"></div>
+
+ </form>
+</section>
+
+<section class="panel">
+ <h2>الدروس المضافة</h2>
+ <div id="count">جارٍ تحميل الدروس...</div>
+ <div id="lessonsList"></div>
+</section>
+
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+<script>
+const SUPABASE_URL = "https://wxtoretbbjgnxsidvfbt.supabase.co";
+const SUPABASE_KEY = "sb_publishable_aa8jddF2QgMaBIsdDMqSmA_bNptcEGg";
+
+
+const db = supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+
+const form = document.getElementById('lessonForm');
+const message = document.getElementById('message');
+const list = document.getElementById('lessonsList');
+const saveButton = document.getElementById('saveButton');
+
+let editingId = null;
+let existingImages = [];
+let existingPdfs = [];
+let busy = false;
+
+async function checkAdmin(){
+
+ const {data:{session},error} = await db.auth.getSession();
+
+ if(error || !session){
+  location.replace('admin.html');
+  return false;
+ }
+
+ const {data:isAdmin,error:adminError} =
+  await db.rpc('is_platform_admin');
+
+ if(adminError || isAdmin !== true){
+  await db.auth.signOut();
+  location.replace('admin.html');
+  return false;
+ }
+
+ return true;
+}
+
+function safeName(name){
+ return name.replace(/[^a-zA-Z0-9._-]/g,'_');
+}
+
+async function uploadFiles(files,bucket){
+
+ const urls = [];
+
+ for(const file of files){
+
+  const path = Date.now() + '-' +
+   Math.random().toString(36).slice(2) + '-' +
+   safeName(file.name);
+
+  const {error} = await db.storage
+   .from(bucket)
+   .upload(path,file);
+
+  if(error) throw error;
+
+  const {data} = db.storage
+   .from(bucket)
+   .getPublicUrl(path);
+
+  urls.push(data.publicUrl);
+ }
+
+ return urls;
+}
+
+function getNewFiles(input){
+ return Array.from(input.files || []);
+}
+
+async function loadLessons(){
+
+ const {data,error} = await db
+  .from('lessons')
+  .select('*')
+  .order('created_at',{ascending:false});
+
+ if(error){
+  list.textContent = 'تعذر تحميل الدروس: ' + error.message;
+  return;
+ }
+
+ document.getElementById('count').textContent =
+  'عدد الدروس: ' + data.length;
+
+ list.innerHTML = '';
+
+ if(data.length === 0){
+  list.textContent = 'لا توجد دروس مضافة حتى الآن.';
+  return;
+ }
+
+ data.forEach(lesson=>{
+
+  const item = document.createElement('div');
+  item.className = 'lesson';
+
+  const title = document.createElement('h3');
+  title.textContent = lesson.lesson_name;
+
+  const unit = document.createElement('p');
+  unit.textContent = 'الوحدة: ' + lesson.unit_name;
+
+  const desc = document.createElement('p');
+  desc.textContent = lesson.description || '';
+
+  const files = document.createElement('div');
+  files.className = 'files';
+  files.textContent =
+   'الصور: ' + (lesson.images || []).length +
+   ' | ملفات PDF: ' + (lesson.pdfs || []).length;
+
+  const edit = document.createElement('button');
+  edit.className = 'edit';
+  edit.textContent = 'تعديل';
+  edit.onclick = ()=>editLesson(lesson);
+
+  const del = document.createElement('button');
+  del.className = 'delete';
+  del.textContent = 'حذف';
+  del.onclick = ()=>deleteLesson(lesson);
+
+  item.append(title,unit,desc,files,edit,del);
+  list.appendChild(item);
+
+ });
+
+}
+
+async function editLesson(lesson){
+
+ editingId = lesson.id;
+
+ document.getElementById('unitName').value = lesson.unit_name;
+ document.getElementById('lessonName').value = lesson.lesson_name;
+ document.getElementById('description').value = lesson.description || '';
+
+ existingImages = lesson.images || [];
+ existingPdfs = lesson.pdfs || [];
+
+ document.getElementById('formTitle').textContent = 'تعديل الدرس';
+ saveButton.textContent = 'حفظ التعديلات';
+ document.getElementById('cancelButton').style.display = 'block';
+
+ form.scrollIntoView({behavior:'smooth'});
+}
+
+function resetForm(){
+
+ form.reset();
+ editingId = null;
+ existingImages = [];
+ existingPdfs = [];
+
+ document.getElementById('formTitle').textContent = 'إضافة درس جديد';
+ saveButton.textContent = 'حفظ الدرس';
+ document.getElementById('cancelButton').style.display = 'none';
+ message.textContent = '';
+}
+
+document.getElementById('cancelButton').onclick = resetForm;
+
+form.addEventListener('submit',async function(e){
+
+ e.preventDefault();
+
+ if(busy) return;
+
+ busy = true;
+ saveButton.disabled = true;
+ message.textContent = 'جارٍ حفظ الدرس...';
+
+ try{
+
+  if(!await checkAdmin()) return;
+
+  const unit = document.getElementById('unitName').value.trim();
+  const name = document.getElementById('lessonName').value.trim();
+  const description = document.getElementById('description').value.trim();
+
+  const imageFiles = getNewFiles(document.getElementById('images'));
+  const pdfFiles = getNewFiles(document.getElementById('pdfFiles'));
+
+  if(imageFiles.some(f=>!f.type.startsWith('image/'))){
+   throw new Error('اختر ملفات صور صحيحة فقط.');
+  }
+
+  if(pdfFiles.some(f=>f.type !== 'application/pdf')){
+   throw new Error('اختر ملفات PDF صحيحة فقط.');
+  }
+
+  const newImages = imageFiles.length
+   ? await uploadFiles(imageFiles,'lesson-images')
+   : [];
+
+  const newPdfs = pdfFiles.length
+   ? await uploadFiles(pdfFiles,'lesson-pdfs')
+   : [];
+
+  const images = [...existingImages,...newImages];
+  const pdfs = [...existingPdfs,...newPdfs];
+
+  const record = {
+   unit_name:unit,
+   lesson_name:name,
+   description:description,
+   images:images,
+   pdfs:pdfs
+  };
+
+  let result;
+
+  if(editingId !== null){
+
+   result = await db.from('lessons')
+    .update(record)
+    .eq('id',editingId);
+
+  }else{
+
+   result = await db.from('lessons')
+    .insert([record]);
+
+  }
+
+if(result.error) throw result.error;
+
+// إرسال إشعار تلقائي عند إضافة درس جديد فقط
+if(editingId === null){
+
+ const {error:notificationError} = await db
+  .from('platform_notifications')
+  .insert([{
+   title:'درس جديد: '+name,
+   message:'تم إضافة درس جديد في وحدة '+unit,
+   type:'lesson',
+   target_url:'lessons.html'
+  }]);
+if(notificationError){
+  console.error('خطأ الإشعار:', notificationError);
+  alert('خطأ الإشعار: ' + notificationError.message);
+}else{
+  alert('تم إرسال إشعار الدرس بنجاح');
+}
+
+ if(notificationError){
+  console.error('تعذر إرسال إشعار الدرس:',notificationError);
+ }
+}
+  message.textContent = 'تم حفظ الدرس بنجاح.';
+
+  resetForm();
+  message.textContent = 'تم حفظ الدرس بنجاح.';
+  await loadLessons();
+
+ }catch(error){
+
+  message.textContent = 'حدث خطأ: ' + error.message;
+  console.error(error);
+
+ }finally{
+
+  busy = false;
+  saveButton.disabled = false;
+
+ }
+
+});
+
+async function deleteLesson(lesson){
+
+ if(!confirm('هل أنت متأكد من حذف هذا الدرس؟')) return;
+
+ if(!await checkAdmin()) return;
+
+ const {error} = await db.from('lessons')
+  .delete()
+  .eq('id',lesson.id);
+
+ if(error){
+  alert('تعذر الحذف: ' + error.message);
+  return;
+ }
+
+ alert('تم حذف الدرس.');
+ await loadLessons();
+
+}
+
+(async()=>{
+ if(await checkAdmin()){
+  await loadLessons();
+ }
+})();
+</script>
+
+</body>
+</html>
